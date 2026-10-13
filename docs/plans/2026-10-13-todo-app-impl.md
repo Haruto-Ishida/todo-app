@@ -114,6 +114,8 @@ saveTodos(todos: Todo[]): boolean                                            // 
 事前に画面設計（`docs/design/2026-10-13-todo-app-screens.md`）を読み、文言・配置・スマホ幅の指定に従う。
 
 - [ ] **手順1：** 画面の動きを確かめるテスト用に `npm install -D @testing-library/react @testing-library/user-event @testing-library/jest-dom`（使い方は Context7 で確認）。`vitest.config.mts` に `plugins: [react()]`（`@vitejs/plugin-react`）が要るか確かめて入れる
+- [ ] **手順1b（テストの後片付けと準備）：** Testing Library は `globals: true` でないと自動で後片付けしないので、`afterEach(cleanup)`（`@testing-library/react` の `cleanup`）を `tests/setup.ts` に書く（または `vitest.config.mts` で `globals: true`）。jest-dom を使うなら `tests/setup.ts` で `import "@testing-library/jest-dom/vitest"` し、`vitest.config.mts` の `test.setupFiles: ["./tests/setup.ts"]` で指定する。`tests/page.test.tsx` の `beforeEach` にも `localStorage.clear()` を入れる（テスト間でデータが残らないように）
+- [ ] **手順1c（後始末の相談）：** `public/` の svg（`file.svg` `globe.svg` `next.svg` `vercel.svg` `window.svg`）は、画面を作ると使われなくなる。社則で削除はしないので、消さずに残し、PR の「気になる点」に書いてオーナーに整理を相談する。`app/layout.tsx` の `lang="ja"` とタイトル（create-next-app の初期値のまま）もこの Task で直す
 - [ ] **手順2（失敗するテスト）：** `tests/page.test.tsx`：文面を入力して追加すると一覧に出る／空の文面では追加されない／チェックで完了に切り替わる／ダブルクリック → 書き換え → Enter で確定／Esc で取り消し／空にして Enter なら元の文面／削除ボタンで消える／操作のたびに `localStorage` に保存される／保存済みデータがあれば再読み込み後に表示される／`saveTodos` が `false` のとき警告が出る
 - [ ] **手順3：** 失敗を確かめる
 - [ ] **手順4（実装）：** `page.tsx` は `useState<Todo[]>([])` と、マウント後に `loadTodos()` で読み込む `useEffect`（サーバー側の描画と食い違わないようにする）。読み込み完了前に空配列を保存しないよう、`loaded` フラグを持つ。状態を変えるたびに `saveTodos` を呼び、`false` なら警告を state に入れて表示する。`TodoInput`・`TodoItem` は props（値とコールバック）だけで動かす
