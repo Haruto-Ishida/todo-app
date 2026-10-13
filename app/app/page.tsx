@@ -1,69 +1,93 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import TodoInput, { TITLE_INPUT_ID } from "@/components/TodoInput";
+import TodoItem from "@/components/TodoItem";
+import { loadTodos, saveTodos } from "@/lib/storage";
+import { addTodo, deleteTodo, editTodo, toggleTodo, type Todo } from "@/lib/todos";
 
 export default function Home() {
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  // 削除のあとにフォーカスを移す先（次の行の id、なければ null＝文面の入力欄）
+  const pendingFocus = useRef<{ id: string | null } | null>(null);
+
+  // サーバー側の描画と食い違わないよう、読み込みはマウント後に行う
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setTodos(loadTodos());
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    const el = target.id
+      ? document.querySelector<HTMLElement>(`[data-todo-id="${target.id}"] input[type="checkbox"]`)
+      : document.getElementById(TITLE_INPUT_ID);
+    el?.focus();
+  }, [todos]);
+
+  // 読み込み前に空の配列を保存してしまわないよう、保存は操作のたびにここから行う
+  function update(next: Todo[]) {
+    setTodos(next);
+    setSaveFailed(!saveTodos(next));
+  }
+
+  function handleAdd(title: string, dueDate: string): boolean {
+    const next = addTodo(todos, title, dueDate || undefined);
+    if (next === todos) return false;
+    update(next);
+    return true;
+  }
+
+  function handleEdit(id: string, title: string) {
+    const next = editTodo(todos, id, title);
+    if (next !== todos) update(next);
+  }
+
+  function handleDelete(id: string) {
+    const index = todos.findIndex((t) => t.id === id);
+    pendingFocus.current = { id: todos[index + 1]?.id ?? null };
+    update(deleteTodo(todos, id));
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="mx-auto flex w-full max-w-[640px] flex-col gap-4 px-4 py-8">
+      <h1 className="text-2xl font-bold">ToDo</h1>
+      {saveFailed && (
+        <div
+          role="alert"
+          className="flex gap-2 rounded-lg border border-amber-500 bg-amber-100 p-4 text-sm text-amber-900"
+        >
+          <span aria-hidden="true">！</span>
+          <span>
+            保存できませんでした。ブラウザの保存容量がいっぱいかもしれません。このまま使えますが、ページを閉じると内容が消えることがあります。
+          </span>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+      )}
+      <TodoInput onAdd={handleAdd} />
+      {!loaded ? (
+        <p className="py-6 text-center text-slate-500">読み込み中…</p>
+      ) : todos.length === 0 ? (
+        <p className="py-6 text-center text-slate-500">
+          ToDo はまだありません。上の欄から追加しましょう。
+        </p>
+      ) : (
+        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white py-2">
+          {todos.map((todo) => (
+            <TodoItem
+              key={todo.id}
+              todo={todo}
+              onToggle={(id) => update(toggleTodo(todos, id))}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+          ))}
+        </ul>
+      )}
+    </main>
   );
 }
