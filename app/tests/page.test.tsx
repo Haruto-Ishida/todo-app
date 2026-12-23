@@ -236,3 +236,140 @@ describe("保存の失敗", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
+
+describe("絞り込み", () => {
+  const seedMixed = () => {
+    const [a, b] = seed("牛乳を買う", "請求書を送る");
+    localStorage.setItem(KEY, JSON.stringify([a, { ...b, done: true }]));
+  };
+  const titles = () =>
+    screen.queryAllByRole("checkbox").map((box) => box.getAttribute("aria-label"));
+
+  it("すべて・未完了・完了済みで一覧が変わり、データは変わらない", async () => {
+    seedMixed();
+    const user = await renderPage();
+    await screen.findByText("牛乳を買う");
+    const before = stored();
+    const all = screen.getByRole("button", { name: "すべて" });
+    const active = screen.getByRole("button", { name: "未完了" });
+    const done = screen.getByRole("button", { name: "完了済み" });
+    expect(screen.getByRole("group", { name: "表示の絞り込み" })).toBeInTheDocument();
+    expect(all).toHaveAttribute("aria-pressed", "true");
+    expect(titles()).toHaveLength(2);
+
+    await user.click(active);
+    expect(active).toHaveAttribute("aria-pressed", "true");
+    expect(all).toHaveAttribute("aria-pressed", "false");
+    expect(titles()).toEqual(["『牛乳を買う』を完了にする"]);
+
+    await user.click(done);
+    expect(titles()).toEqual(["『請求書を送る』を完了にする"]);
+
+    await user.click(all);
+    expect(titles()).toHaveLength(2);
+    expect(stored()).toEqual(before);
+  });
+
+  it("該当がないときは、絞り込みに合わせた文言を出す", async () => {
+    localStorage.setItem(KEY, JSON.stringify(seed("牛乳を買う")));
+    const user = await renderPage();
+    await screen.findByText("牛乳を買う");
+    await user.click(screen.getByRole("button", { name: "完了済み" }));
+    expect(screen.getByText("完了済みの ToDo はありません。")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "すべて" }));
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "未完了" }));
+    expect(screen.getByText("未完了の ToDo はありません。")).toBeInTheDocument();
+  });
+
+  it("未完了の表示中に完了にすると行が消え、次に見えている行へフォーカスが移る", async () => {
+    const [a, b, c] = seed("A", "B", "C");
+    localStorage.setItem(KEY, JSON.stringify([a, { ...b, done: true }, c]));
+    const user = await renderPage();
+    await screen.findByText("A");
+    await user.click(screen.getByRole("button", { name: "未完了" }));
+    await user.click(screen.getByRole("checkbox", { name: "『A』を完了にする" }));
+    expect(screen.queryByText("A")).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "『C』を完了にする" })).toHaveFocus();
+  });
+
+  it("絞り込み中に削除すると、次に見えている行へフォーカスが移る", async () => {
+    const [a, b, c] = seed("A", "B", "C");
+    localStorage.setItem(KEY, JSON.stringify([a, { ...b, done: true }, c]));
+    const user = await renderPage();
+    await screen.findByText("A");
+    await user.click(screen.getByRole("button", { name: "未完了" }));
+    await user.click(screen.getByRole("button", { name: "『A』を削除" }));
+    expect(screen.getByRole("checkbox", { name: "『C』を完了にする" })).toHaveFocus();
+  });
+});
+
+describe("期限日", () => {
+  beforeEach(() => {
+    // 日本時間の 10/13 の朝。UTC ではまだ 10/12 なので、ローカル日付で判定しているかも確かめられる
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 9, 13, 0, 30));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("昨日が期限の未完了だけ、赤と「（期限切れ）」で示す", async () => {
+    const [a, b, c, d] = seed("昨日", "今日", "昨日で完了", "期限なし");
+    localStorage.setItem(
+      KEY,
+      JSON.stringify([
+        { ...a, dueDate: "2026-10-12" },
+        { ...b, dueDate: "2026-10-13" },
+        { ...c, dueDate: "2026-10-12", done: true },
+        d,
+      ]),
+    );
+    await renderPage();
+    const row = async (title: string) => (await screen.findByText(title)).closest("li")!;
+
+    const overdue = within(await row("昨日")).getByText("期限 2026-10-12（期限切れ）");
+    expect(overdue).toHaveClass("text-red-700", "font-bold");
+    expect(within(await row("今日")).getByText("期限 2026-10-13")).not.toHaveClass("text-red-700");
+    expect(within(await row("昨日で完了")).getByText("期限 2026-10-12")).not.toHaveClass(
+      "text-red-700",
+    );
+    expect(within(await row("期限なし")).queryByText(/期限 /)).not.toBeInTheDocument();
+  });
+});
+
+describe("件数と一括削除", () => {
+  it("ToDo が1件もないときは、件数も一括削除も出さない", async () => {
+    await renderPage();
+    await screen.findByText(/ToDo はまだありません/);
+    expect(screen.queryByText(/残り/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "完了済みを消す" })).not.toBeInTheDocument();
+  });
+
+  it("残り件数は全体の未完了の数で、追加・完了で変わり、絞り込みでは変わらない", async () => {
+    localStorage.setItem(KEY, JSON.stringify(seed("牛乳を買う")));
+    const user = await renderPage();
+    expect(await screen.findByText("残り 1 件")).toHaveAttribute("aria-live", "polite");
+    await user.type(screen.getByRole("textbox", { name: "やること" }), "掃除{Enter}");
+    expect(screen.getByText("残り 2 件")).toBeInTheDocument();
+    await user.click(screen.getByRole("checkbox", { name: "『掃除』を完了にする" }));
+    expect(screen.getByText("残り 1 件")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "完了済み" }));
+    expect(screen.getByText("残り 1 件")).toBeInTheDocument();
+  });
+
+  it("完了済みだけをまとめて消し、保存する。完了済みが0件なら押せない", async () => {
+    const [a, b, c] = seed("A", "B", "C");
+    localStorage.setItem(
+      KEY,
+      JSON.stringify([{ ...a, done: true }, b, { ...c, done: true }]),
+    );
+    const user = await renderPage();
+    const clear = await screen.findByRole("button", { name: "完了済みを消す" });
+    await user.click(clear);
+    expect(stored().map((t) => t.title)).toEqual(["B"]);
+    expect(screen.queryByText("A")).not.toBeInTheDocument();
+    expect(clear).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "やること" })).toHaveFocus();
+  });
+});

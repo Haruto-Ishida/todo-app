@@ -5,12 +5,14 @@ import type { Todo } from "@/lib/todos";
 
 type Props = {
   todo: Todo;
+  /** 期限を過ぎた未完了なら true */
+  overdue: boolean;
   onToggle: (id: string) => void;
   onEdit: (id: string, title: string) => void;
   onDelete: (id: string) => void;
 };
 
-export default function TodoItem({ todo, onToggle, onEdit, onDelete }: Props) {
+export default function TodoItem({ todo, overdue, onToggle, onEdit, onDelete }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const finished = useRef(false); // Enter / Esc のあとの blur で二重に確定しないための印
@@ -60,7 +62,7 @@ export default function TodoItem({ todo, onToggle, onEdit, onDelete }: Props) {
           className="h-5 w-5"
         />
       </label>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 sm:flex sm:items-start sm:gap-4">
         {editing ? (
           <input
             ref={editRef}
@@ -93,12 +95,17 @@ export default function TodoItem({ todo, onToggle, onEdit, onDelete }: Props) {
                 startEdit();
               }
             }}
-            className={`flex min-h-11 items-center break-words py-2 leading-relaxed ${
+            className={`flex min-h-11 min-w-0 flex-1 items-center break-words py-2 leading-relaxed ${
               todo.done ? "text-slate-500 line-through" : "text-slate-900"
             }`}
           >
             {todo.title}
           </span>
+        )}
+        {todo.dueDate && (
+          <p className={`shrink-0 pb-2 text-sm sm:py-3 ${overdue ? "font-bold text-red-700" : "text-slate-500"}`}>
+            {`期限 ${todo.dueDate}${overdue ? "（期限切れ）" : ""}`}
+          </p>
         )}
       </div>
       <button
