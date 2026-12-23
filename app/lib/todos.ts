@@ -52,6 +52,13 @@ export function filterTodos(todos: Todo[], filter: Filter): Todo[] {
   return todos;
 }
 
+/** 端末のローカル日付を "YYYY-MM-DD" で返す（toISOString() は UTC なので日付がずれることがある）。 */
+export function toLocalDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 /** today は端末のローカル日付 "YYYY-MM-DD"。期限日が今日より前の未完了だけ true。 */
 export function isOverdue(todo: Todo, today: string): boolean {
   return !todo.done && todo.dueDate !== undefined && todo.dueDate < today;
