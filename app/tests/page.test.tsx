@@ -34,7 +34,7 @@ afterEach(() => {
 describe("初期表示", () => {
   it("読み込み後、ToDo がなければ空の表示を出す", async () => {
     await renderPage();
-    expect(screen.getByRole("heading", { level: 1, name: "ToDo" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "今日やること" })).toBeInTheDocument();
     expect(
       await screen.findByText("ToDo はまだありません。上の欄から追加しましょう。"),
     ).toBeInTheDocument();
