@@ -98,7 +98,7 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-[640px] flex-col gap-4 px-4 py-8">
-      <h1 className="text-2xl font-bold">ToDo</h1>
+      <h1 className="text-2xl font-bold">今日やること</h1>
       {saveFailed && (
         <div
           role="alert"
